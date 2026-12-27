@@ -2,35 +2,74 @@
 // @id              faster-explorer
 // @name            FasterExplorer
 // @description     Removes the hover and selection lag on desktops with many icons (Windows 10 x64)
-// @version         1.0.0
+// @version         1.0.1
 // @author          soshin1337
 // @github          https://github.com/soshin1337
+// @homepage        https://github.com/soshin1337/FasterExplorer
 // @include         explorer.exe
-// @architecture    x86-64
+// @architecture    amd64
 // @compilerOptions -lgdi32 -luxtheme
+// @license         MIT
 // ==/WindhawkMod==
 
 // ==WindhawkModReadme==
 /*
-Removes the lag of a desktop with many icons.
+# FasterExplorer
 
-Hover. With several monitors the desktop list checks all icons one by one on every mouse move,
-measuring each label, and does it twice. This mod
+Removes the lag of a Windows 10 desktop with many icons. Selecting icons becomes much faster, and
+the highlight stays under the mouse even when you move it fast. Only the desktop is affected. Icons
+are not moved.
+
+![Selecting 205 icons without and with the mod](https://raw.githubusercontent.com/soshin1337/FasterExplorer/main/media/selection.gif)
+
+![Moving the mouse over the icons without and with the mod](https://raw.githubusercontent.com/soshin1337/FasterExplorer/main/media/hover.gif)
+
+## Requirements
+
+Windows 10 x64, versions 2004 to 22H2 (`comctl32.dll` 6.0.19041). On other systems, including
+Windows 11, the mod does nothing.
+
+**The selection gets its full speed only while the icons are on a transparent layer of their own.**
+They are while Wallpaper Engine or a similar program is running. With an ordinary wallpaper the
+selection becomes about 2 times faster. The highlight is faster in both cases.
+
+## Before and after
+
+Measured on one PC in a test window with 205 icons and the same settings as the desktop:
+
+| | With Wallpaper Engine or similar | With an ordinary wallpaper |
+|---|---|---|
+| Selecting all icons and going back | 34 → 730 fps | 35 → 75 fps |
+| Selecting at a normal speed | 48 → 640 fps | 64 → 116 fps |
+| Highlight moves to the next icon | 10 → 4 ms | 9 → 2 ms |
+| Deselecting all icons | 98 → 28 ms | no change |
+
+## What the mod does
+
+**Highlight.** With several monitors the desktop list checks all icons one by one on every mouse
+move, measuring each label, and does it twice. This mod
+
 - searches once and measures only the labels near the cursor;
-- repaints right after the highlighted icon changes. Windows repaints only when no mouse input
-  is waiting, so a fast mouse can postpone the highlight until it stops;
+- repaints right after the highlighted icon changes. Windows repaints only when no mouse input is
+  waiting, so a fast mouse can postpone the highlight until it stops;
 - draws only the icons that have changed, not everything between them.
 
-Selection. While icons are selected with a rubber band, Windows draws every icon inside the band
-again on each mouse move, which is slower the more icons are selected. This mod remembers how the
-desktop looked before the band appeared, prepares the selected look of an icon once and then only
-copies: the picture, the selected icons and the band. So the speed does not depend on the number of
-icons. The picture is kept until the icons are deselected, to make that fast, too. The result is
-compared with what Windows draws. If it is not the same (an unusual theme, for example), Windows
-draws as usual. The same happens if the icons are not on a transparent layer of their own. They
-are while Wallpaper Engine or a similar program is running.
+**Selection.** While you drag a selection rectangle, Windows draws every icon inside it again on
+each mouse move, which is slower the more icons are selected. This mod remembers how the desktop
+looked before the rectangle appeared, prepares the selected look of an icon once and then only
+copies: the picture, the selected icons and the rectangle. So the speed does not depend on the
+number of icons. The picture is kept until the icons are deselected, to make that fast, too.
 
-Only the desktop is affected. Icons are not moved.
+An ordinary wallpaper and the icons are one picture, so there Windows still draws the selection,
+only without the icons that have not changed.
+
+## Good to know
+
+- One icon per selection is compared with what Windows draws. If it does not look the same, because
+  of an unusual theme for example, Windows draws the selection as usual.
+- Icons that overlap or are cut off by the edge of the screen are always drawn by Windows.
+- Not tested together with mods that change the look of the selection. The selection rectangle can
+  keep its standard look on the desktop then.
 */
 // ==/WindhawkModReadme==
 
@@ -44,6 +83,7 @@ Only the desktop is affected. Icons are not moved.
 #include <wchar.h>
 
 #include <algorithm>
+#include <atomic>
 
 // Offsets inside comctl32's internal LISTITEM (checked on 6.0.19041.6456).
 constexpr size_t kLabelSizeOffset = 0x0A;  // short[4]: single, multi, folded, unfolded
@@ -71,6 +111,14 @@ DragSelect_t DragSelect_Original;
 OnPaint_t OnPaint_Original;
 DrawItem_t DrawItem_Original;
 InvalidateRect_t InvalidateRect_Original;
+
+// How many hooks are running now, on all threads. The mod must not be unloaded while one of them is
+// on a stack. DragSelect, for example, only returns when the button is released.
+std::atomic<int> g_running{0};
+struct Running {
+    Running() { g_running++; }
+    ~Running() { g_running--; }
+};
 
 bool IsDesktopThread() {
     HWND shell = GetShellWindow();
@@ -108,6 +156,7 @@ bool IsFar(int index, POINT place) {
 }
 
 int __cdecl DrawItem_Hook(void* self, BYTE* draw) {
+    Running running;
     if (g_filterThread == GetCurrentThreadId()) {
         const WPARAM index = *(const LONG_PTR*)(draw + kDrawIndexOffset);
         POINT place;
@@ -132,6 +181,7 @@ HWND g_moveWindow;
 struct { bool valid; int x, y, result, group, subItem; UINT flags; } g_last;  // the last search
 
 void __cdecl OnMouseMove_Hook(void* self, HWND hwnd, WPARAM wParam, LPARAM lParam) {
+    Running running;
     if (g_moveThread || !hwnd || !IsDesktopThread() ||
         !(GetWindowLongW(hwnd, GWL_STYLE) & LVS_OWNERDATA)) {
         OnMouseMove_Original(self, hwnd, wParam, lParam);
@@ -146,6 +196,7 @@ void __cdecl OnMouseMove_Hook(void* self, HWND hwnd, WPARAM wParam, LPARAM lPara
 }
 
 int __cdecl ItemHitTest_Hook(void* self, int x, int y, UINT* flags, int* group, int* subItem) {
+    Running running;
     if (g_moveThread != GetCurrentThreadId()) {
         return ItemHitTest_Original(self, x, y, flags, group, subItem);
     }
@@ -514,6 +565,7 @@ bool Repaint(int dirtyCount) {
 }
 
 BOOL WINAPI InvalidateRect_Hook(HWND hwnd, const RECT* rect, BOOL erase) {
+    Running running;
     if (!rect || g_dragThread != GetCurrentThreadId() || g_painting) {
         return InvalidateRect_Original(hwnd, rect, erase);
     }
@@ -570,6 +622,7 @@ BOOL WINAPI InvalidateRect_Hook(HWND hwnd, const RECT* rect, BOOL erase) {
 }
 
 void __cdecl DragSelect_Hook(void* self, int x, int y) {
+    Running running;
     if (g_dragThread || !IsDesktopThread()) {
         DragSelect_Original(self, x, y);
         return;
@@ -586,6 +639,7 @@ void __cdecl DragSelect_Hook(void* self, int x, int y) {
 }
 
 void __cdecl OnPaint_Hook(void* self, HDC hdc) {
+    Running running;
     const HWND hwnd = IsDesktopThread() ? *(const HWND*)(*(const BYTE**)((const BYTE*)self + kListOffset) + kWindowOffset) : nullptr;
     if (hdc || !hwnd || !(GetWindowLongW(hwnd, GWL_STYLE) & LVS_OWNERDATA)) {
         OnPaint_Original(self, hdc);
@@ -606,6 +660,7 @@ void __cdecl OnPaint_Hook(void* self, HDC hdc) {
 // ---------------------------------------------------------------------------------------------
 
 void __cdecl RecomputeLabelSize_Hook(void* self, void* drawState, BYTE* item, int index, HDC hdc, int useItem) {
+    Running running;
     const DWORD thread = GetCurrentThreadId();
     const bool filter = g_filterThread == thread;
     // While the band moves, the list asks for the size of every label at every step.
@@ -681,6 +736,7 @@ BOOL Wh_ModInit() {
         return FALSE;
     }
     g_area = CreateRectRgn(0, 0, 0, 0);
+    // comctl32.dll
     WindhawkUtils::SYMBOL_HOOK hooks[] = {
         {{LR"(public: void __cdecl CLVMouseManager::OnMouseMove(struct HWND__ *,unsigned __int64,__int64))"},
          &OnMouseMove_Original, OnMouseMove_Hook},
@@ -707,8 +763,7 @@ BOOL Wh_ModInit() {
 }
 
 void Wh_ModUninit() {
-    // Do not unload while a hook is on the stack. DragSelect has its own message loop and can take long.
-    while (g_dragThread || g_moveThread || g_filterThread) Sleep(10);
+    while (g_running > 0) Sleep(10);
     Forget();
     DeleteObject(g_area);
 }
