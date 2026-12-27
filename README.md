@@ -21,7 +21,7 @@ The same clips as 60 fps videos: [selection](media/selection.mp4), [highlight](m
 
 ## Before and after
 
-Standard Windows 10 Explorer → FasterExplorer, with 205 icons on the desktop and a mouse that reports 1000 times per second:
+Standard Windows 10 Explorer → FasterExplorer, measured on one PC in a test window with 205 icons and a mouse that reports 1000 times per second:
 
 | | With Wallpaper Engine or similar | With an ordinary wallpaper |
 |---|---|---|
@@ -76,11 +76,6 @@ It works right away, without a restart. At the first start Windhawk downloads th
 
 - Only the desktop is affected. Icons are not moved, and no files or settings are changed.
 - Icons that overlap or are cut off by the edge of the screen are still drawn by Windows.
-- Windhawk loads mods into other programs, this one only into `explorer.exe`. If you play games with a strict anti-cheat, check its rules first.
-
-## How it was measured
-
-The test program shows a folder with 205 icons in the same list control and with the same settings as the desktop, and plays the same mouse movement with and without the mod. The numbers come from one PC and will be different on yours. The clips are put together from such a recording: the icons and their highlight are Windows' own drawing, the wallpaper and the taskbar were added for the picture.
 
 ## License
 
