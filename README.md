@@ -57,11 +57,11 @@ Wallpaper Engine puts the icons on a transparent layer of their own. There the m
 | Measures every label again at every step | Remembers the sizes until the button is released |
 | Draws the icons again when they are deselected | Keeps the picture until then and copies them back |
 
-The selection looks the same as without the mod: the fill, the outline, the shadows and the ClearType letters. In the tests the colors differed from Windows' own drawing by at most 1 of 255. The mod also compares one icon per selection with what Windows draws. If they do not match, for example because of an unusual theme, Windows draws as usual.
+The selection looks the same as without the mod: the fill, the outline, the shadows and the ClearType letters. In the tests the colors differed from Windows' own drawing by at most 1 of 255. In every selection, the mod also compares one icon and a corner of the rectangle with what Windows draws. If they do not match, for example because of an unusual theme or another mod, Windows draws as usual.
 
 ## Requirements
 
-- Windows 10 x64, versions 2004 to 22H2 (`comctl32.dll` 6.0.19041). Tested on 22H2. The mod checks the version and does nothing on other systems, including Windows 11.
+- Windows 10 x64, versions 2004 to 22H2 (`comctl32.dll` 6.0.19041). Tested on 22H2 with a display scaling of 100, 125 and 150%. The mod checks the version and does nothing on other systems, including Windows 11.
 - [Windhawk](https://windhawk.net). Tested with 1.7.3.
 
 ## Installation
